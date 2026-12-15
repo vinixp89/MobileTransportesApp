@@ -1,4 +1,4 @@
-import { Platform } from 'react-native'
+import { Alert, Linking, Platform } from 'react-native'
 import Constants from 'expo-constants'
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
@@ -41,6 +41,22 @@ export async function configurarNotificacoes(): Promise<void> {
 // sessão restaurada), nunca antes — sem usuário autenticado o endpoint rejeita a chamada. Emulador
 // não tem serviço de push de verdade, então nem tenta; falha de rede/Expo aqui não deve travar o
 // login, só perde a notificação até a próxima tentativa.
+// Avisa (uma vez por abertura do app) que as notificações estão desligadas, com atalho pras
+// configurações do celular — sem a permissão o aparelho nunca é registrado e não recebe push.
+let avisouPermissao = false
+function avisarPermissaoNegada(): void {
+  if (avisouPermissao) return
+  avisouPermissao = true
+  Alert.alert(
+    'Ative as notificações',
+    'Sem as notificações você não recebe os avisos da sua corrida (motorista a caminho, corrida aceita) nem as novidades. Quer ativar agora?',
+    [
+      { text: 'Agora não', style: 'cancel' },
+      { text: 'Abrir configurações', onPress: () => { Linking.openSettings() } },
+    ]
+  )
+}
+
 export type ResultadoPush = { ok: boolean; motivo: string }
 
 let ultimoResultado: ResultadoPush = { ok: false, motivo: 'Ainda não tentou registrar.' }
@@ -54,8 +70,16 @@ export function ultimoResultadoPush(): ResultadoPush {
 async function tentarRegistrarPushToken(): Promise<ResultadoPush> {
   if (!Device.isDevice) return { ok: false, motivo: 'Emulador/simulador não recebe push.' }
 
-  const permissaoAtual = await Notifications.getPermissionsAsync()
+  let permissaoAtual = await Notifications.getPermissionsAsync()
+
+  // Ainda dá pra perguntar (ex: o aviso do primeiro acesso foi ignorado ou o cadastro terminou
+  // antes de a pessoa responder) — pergunta agora em vez de desistir.
+  if (permissaoAtual.status !== 'granted' && permissaoAtual.canAskAgain) {
+    permissaoAtual = await Notifications.requestPermissionsAsync()
+  }
+
   if (permissaoAtual.status !== 'granted') {
+    avisarPermissaoNegada()
     return { ok: false, motivo: `Permissão de notificação não concedida (${permissaoAtual.status}).` }
   }
 

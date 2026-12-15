@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { AppState } from 'react-native'
 import { jwtDecode } from 'jwt-decode'
 import api, { extrairMensagemErro } from '../api/client'
 import { apagarToken, lerToken, salvarToken } from '../api/tokenStorage'
@@ -101,6 +102,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCarregandoPerfil(false)
     }
   }
+
+  // Reenvia o token do aparelho sempre que o app volta pro primeiro plano com alguém logado — cobre
+  // quem liberou a notificação depois do login, ou teve falha de rede na primeira tentativa.
+  useEffect(() => {
+    if (!usuario) return
+
+    const assinatura = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') registrarPushTokenAsync()
+    })
+
+    return () => assinatura.remove()
+  }, [usuario])
 
   useEffect(() => {
     lerToken()
